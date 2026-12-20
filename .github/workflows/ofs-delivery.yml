@@ -1,0 +1,74 @@
+# Copy to .github/workflows/ofs-delivery.yml in a single-module Maven application.
+name: OFS delivery
+on:
+  push:
+    branches: [master]
+    paths: [.ofs/delivery.json]
+
+permissions:
+  contents: read
+
+jobs:
+  deliver:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify the merged commit and build its delivery proof
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          entry=$(git ls-tree "$GITHUB_SHA" -- .ofs/delivery.json)
+          # Deleting the metadata must not reissue a proof.
+          if [[ -z "$entry" ]]; then
+            exit 0
+          fi
+          [[ "$entry" == "100644 blob "* ]]
+
+          # Capture only committed inputs before running any project build scripts.
+          metadata=$(git show "$GITHUB_SHA:.ofs/delivery.json" | jq -ecs '
+            if length != 1 then error("Expected one OFS manifest") else .[0] end
+            | {runManifestDigest, runInputDigest}
+            | select(all(.[]; type == "string" and test("^[a-f0-9]{64}$")))
+          ')
+          mvn -B -ntp clean verify
+          shopt -s nullglob
+          jars=(target/*.jar)
+          if [[ ${#jars[@]} != 1 || ! -s "${jars[0]}" || -L "${jars[0]}" ]]; then
+            echo "::error::Expected exactly one nonempty application JAR in target/"
+            exit 1
+          fi
+          output=$(mktemp -d "$RUNNER_TEMP/ofs-XXXXXXXX")
+          cp -- "${jars[0]}" "$output/application.jar"
+          digest=$(sha256sum < "$output/application.jar")
+          jq -n --argjson inputs "$metadata" --arg sha "$GITHUB_SHA" \
+            --arg digest "sha256:${digest%% *}" \
+            '$inputs + {commitSha: $sha, artifactDigest: $digest}' > "$output/ofs-delivery.json"
+          printf 'directory=%s\n' "$output" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the application JAR
+        if: steps.build.outputs.directory != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: application-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.build.outputs.directory }}/application.jar
+          if-no-files-found: error
+
+      - name: Publish the proof after the JAR upload succeeds
+        if: steps.build.outputs.directory != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ofs-delivery
+          path: ${{ steps.build.outputs.directory }}/ofs-delivery.json
+          archive: true
+          overwrite: true
+          if-no-files-found: error
