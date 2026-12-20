@@ -1,0 +1,78 @@
+package com.lzc.growup.growth;
+
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/growth-records")
+public class GrowthRecordController {
+
+    private final Map<Long, GrowthRecord> records = new ConcurrentHashMap<>();
+    private final AtomicLong idGenerator = new AtomicLong();
+
+    public record GrowthRecord(Long id, String title, String content, String recordDate) {
+    }
+
+    @PostMapping
+    public ResponseEntity<GrowthRecord> create(@RequestBody GrowthRecord request) {
+        long id = idGenerator.incrementAndGet();
+        String recordDate = request.recordDate() != null ? request.recordDate() : LocalDate.now().toString();
+        GrowthRecord record = new GrowthRecord(id, request.title(), request.content(), recordDate);
+        records.put(id, record);
+        return ResponseEntity.status(HttpStatus.CREATED).body(record);
+    }
+
+    @GetMapping
+    public List<GrowthRecord> list() {
+        return records.values().stream()
+                .sorted(Comparator.comparing(GrowthRecord::id))
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<GrowthRecord> get(@PathVariable Long id) {
+        GrowthRecord record = records.get(id);
+        if (record == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(record);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<GrowthRecord> update(@PathVariable Long id, @RequestBody GrowthRecord request) {
+        GrowthRecord updated = records.computeIfPresent(id, (key, existing) -> new GrowthRecord(
+                id,
+                request.title(),
+                request.content(),
+                request.recordDate() != null ? request.recordDate() : existing.recordDate()
+        ));
+        if (updated == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(updated);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        GrowthRecord removed = records.remove(id);
+        if (removed == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.noContent().build();
+    }
+}
