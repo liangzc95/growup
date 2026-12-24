@@ -1,6 +1,7 @@
 package com.lzc.growup.growth;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -74,5 +75,25 @@ public class GrowthRecordController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.noContent().build();
+    }
+
+    public List<GrowthRecord> findSameDayLastYear(LocalDate today) {
+        LocalDate target = today.minusYears(1);
+        return records.values().stream()
+                .filter(record -> isSameDate(record.recordDate(), target))
+                .sorted(Comparator.comparing(GrowthRecord::id))
+                .toList();
+    }
+
+    private boolean isSameDate(String recordDate, LocalDate target) {
+        if (recordDate == null || recordDate.isBlank()) {
+            return false;
+        }
+        String value = recordDate.trim();
+        try {
+            return LocalDate.parse(value).equals(target);
+        } catch (DateTimeParseException ignored) {
+            return value.length() >= 10 && value.substring(0, 10).equals(target.toString());
+        }
     }
 }
