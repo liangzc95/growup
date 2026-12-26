@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
@@ -55,13 +56,38 @@ public class GrowthRecordController {
     }
 
     @GetMapping
-    public List<GrowthRecord> list() {
-        log.info("Listing growth records");
+    public List<GrowthRecord> list(
+            @RequestParam(name = "tag", required = false) String tag,
+            @RequestParam(name = "emotionTag", required = false) String emotionTag) {
+        String filterTag = normalizeFilterTag(tag);
+        if (filterTag == null) {
+            filterTag = normalizeFilterTag(emotionTag);
+        }
+        log.info("Listing growth records: tag={}", filterTag);
         List<GrowthRecord> result = records.values().stream()
+                .filter(record -> matchesTag(record, filterTag))
                 .sorted(Comparator.comparing(GrowthRecord::id))
                 .toList();
-        log.info("Listed {} growth records", result.size());
+        log.info("Listed {} growth records: tag={}", result.size(), filterTag);
         return result;
+    }
+
+    public List<GrowthRecord> list() {
+        return list(null, null);
+    }
+
+    private String normalizeFilterTag(String tag) {
+        if (tag == null || tag.isBlank()) {
+            return null;
+        }
+        return tag.trim();
+    }
+
+    private boolean matchesTag(GrowthRecord record, String filterTag) {
+        if (filterTag == null) {
+            return true;
+        }
+        return record.emotionTag() != null && record.emotionTag().trim().equals(filterTag);
     }
 
     @GetMapping("/{id}")
