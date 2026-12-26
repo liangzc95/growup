@@ -63,9 +63,10 @@ public class GrowthRecordController {
         if (filterTag == null) {
             filterTag = normalizeFilterTag(emotionTag);
         }
-        log.info("Listing growth records: tag={}", filterTag);
+        String resolvedTag = filterTag;
+        log.info("Listing growth records: tag={}", resolvedTag);
         List<GrowthRecord> result = records.values().stream()
-                .filter(record -> matchesTag(record, filterTag))
+                .filter(record -> matchesTag(record, resolvedTag))
                 .sorted(Comparator.comparing(GrowthRecord::id))
                 .toList();
         log.info("Listed {} growth records: tag={}", result.size(), filterTag);
