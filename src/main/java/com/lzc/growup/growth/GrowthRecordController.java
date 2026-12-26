@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 @RestController
 @RequestMapping("/api/growth-records")
 public class GrowthRecordController {
@@ -30,17 +32,25 @@ public class GrowthRecordController {
     private final Map<Long, GrowthRecord> records = new ConcurrentHashMap<>();
     private final AtomicLong idGenerator = new AtomicLong();
 
-    public record GrowthRecord(Long id, String title, String content, String recordDate) {
+    public record GrowthRecord(Long id, String title, String content, String recordDate,
+            @JsonAlias({"emotion", "mood", "moodTag", "emotionLabel", "emotion_tag"}) String emotionTag) {
+
+        public GrowthRecord(Long id, String title, String content, String recordDate) {
+            this(id, title, content, recordDate, null);
+        }
     }
 
     @PostMapping
     public ResponseEntity<GrowthRecord> create(@RequestBody GrowthRecord request) {
-        log.info("Creating growth record: title={}, recordDate={}", request.title(), request.recordDate());
+        log.info("Creating growth record: title={}, recordDate={}, emotionTag={}", request.title(),
+                request.recordDate(), request.emotionTag());
         long id = idGenerator.incrementAndGet();
         String recordDate = request.recordDate() != null ? request.recordDate() : LocalDate.now().toString();
-        GrowthRecord record = new GrowthRecord(id, request.title(), request.content(), recordDate);
+        GrowthRecord record = new GrowthRecord(id, request.title(), request.content(), recordDate,
+                request.emotionTag());
         records.put(id, record);
-        log.info("Created growth record: id={}, title={}, recordDate={}", id, record.title(), record.recordDate());
+        log.info("Created growth record: id={}, title={}, recordDate={}, emotionTag={}", id, record.title(),
+                record.recordDate(), record.emotionTag());
         return ResponseEntity.status(HttpStatus.CREATED).body(record);
     }
 
@@ -62,24 +72,28 @@ public class GrowthRecordController {
             log.warn("Growth record not found: id={}", id);
             return ResponseEntity.notFound().build();
         }
-        log.info("Found growth record: id={}, title={}, recordDate={}", id, record.title(), record.recordDate());
+        log.info("Found growth record: id={}, title={}, recordDate={}, emotionTag={}", id, record.title(),
+                record.recordDate(), record.emotionTag());
         return ResponseEntity.ok(record);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<GrowthRecord> update(@PathVariable Long id, @RequestBody GrowthRecord request) {
-        log.info("Updating growth record: id={}, title={}, recordDate={}", id, request.title(), request.recordDate());
+        log.info("Updating growth record: id={}, title={}, recordDate={}, emotionTag={}", id, request.title(),
+                request.recordDate(), request.emotionTag());
         GrowthRecord updated = records.computeIfPresent(id, (key, existing) -> new GrowthRecord(
                 id,
                 request.title(),
                 request.content(),
-                request.recordDate() != null ? request.recordDate() : existing.recordDate()
+                request.recordDate() != null ? request.recordDate() : existing.recordDate(),
+                request.emotionTag() != null ? request.emotionTag() : existing.emotionTag()
         ));
         if (updated == null) {
             log.warn("Growth record not found for update: id={}", id);
             return ResponseEntity.notFound().build();
         }
-        log.info("Updated growth record: id={}, title={}, recordDate={}", id, updated.title(), updated.recordDate());
+        log.info("Updated growth record: id={}, title={}, recordDate={}, emotionTag={}", id, updated.title(),
+                updated.recordDate(), updated.emotionTag());
         return ResponseEntity.ok(updated);
     }
 
